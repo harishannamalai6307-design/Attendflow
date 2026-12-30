@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AttendFlow — Smart College Attendance Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg: #07090f;
+      --card: rgba(15, 23, 42, 0.58);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    html:not(.dark) {
+      --bg: #f1f5f9;
+      --card: rgba(255, 255, 255, 0.72);
+      --border: rgba(15, 23, 42, 0.09);
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+    .ambient-orb {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(110px);
+      opacity: 0.35;
+      pointer-events: none;
+      z-index: 0;
+      animation: floatOrb 18s ease-in-out infinite alternate;
+    }
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(40px, -30px) scale(1.12); }
+    }
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .glass-hover:hover {
+      transform: translateY(-2px);
+      border-color: rgba(99, 102, 241, 0.4);
+      box-shadow: 0 12px 30px -10px rgba(99, 102, 241, 0.22);
+    }
+    .nav-active {
+      background: linear-gradient(135deg, rgba(99,102,241,0.28), rgba(168,85,247,0.22));
+      border-color: rgba(129, 140, 248, 0.5) !important;
+      color: #c7d2fe;
+    }
+    html:not(.dark) .nav-active {
+      color: #3730a3;
+    }
+    .ring-progress {
+      transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Ambient Background Orbs -->
+  <div class="ambient-orb w-[34rem] h-[34rem] bg-indigo-600/40 -top-24 -left-24"></div>
+  <div class="ambient-orb w-[28rem] h-[28rem] bg-fuchsia-600/30 top-1/3 -right-24" style="animation-delay: -6s;"></div>
+  <div class="ambient-orb w-[30rem] h-[30rem] bg-emerald-500/20 -bottom-24 left-1/3" style="animation-delay: -12s;"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- AUTH GATE -->
+  <div id="auth-screen" class="relative z-50 min-h-screen flex items-center justify-center p-4">
+    <div class="glass w-full max-w-md rounded-3xl p-8 shadow-2xl border border-white/10">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i data-lucide="calendar-check-2" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight">AttendFlow</h1>
+          <p class="text-xs text-slate-400">Smart College Attendance & Cloud Sync</p>
+        </div>
+      </div>
+
+      <div class="flex p-1 rounded-xl bg-slate-900/50 dark:bg-white/5 border border-white/10 mb-6">
+        <button id="auth-tab-login" onclick="switchAuthMode('login')" class="flex-1 py-2 text-sm font-semibold rounded-lg transition bg-indigo-600 text-white">Sign In</button>
+        <button id="auth-tab-signup" onclick="switchAuthMode('signup')" class="flex-1 py-2 text-sm font-semibold rounded-lg transition text-slate-400 hover:text-white">Create Account</button>
+      </div>
+
+      <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Roll Number</label>
+          <div class="relative">
+            <i data-lucide="hash" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="auth-roll" type="text" required placeholder="e.g. 106126001"
+              class="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-900/40 dark:bg-white/5 border border-white/10 focus:border-indigo-500 focus:outline-none text-sm font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="auth-password" type="password" required minlength="6" placeholder="Minimum 6 characters"
+              class="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-900/40 dark:bg-white/5 border border-white/10 focus:border-indigo-500 focus:outline-none text-sm" />
+          </div>
+        </div>
+        <p id="auth-error" class="text-xs text-rose-400 hidden"></p>
+        <button id="auth-submit-btn" type="submit"
+          class="w-full py-3 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:opacity-95 transition shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2">
+          <span>Sign In</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </form>
+
+      <div class="relative my-6 text-center">
+        <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-white/10"></div></div>
+        <span class="relative px-3 text-xs text-slate-400 bg-transparent">or</span>
+      </div>
+
+      <button onclick="enterGuestMode()"
+        class="w-full py-2.5 rounded-xl font-semibold text-xs border border-white/15 hover:bg-white/5 transition flex items-center justify-center gap-2">
+        <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+        Continue in Guest Mode (Local Only)
+      </button>
+      <p class="text-[11px] text-slate-500 text-center mt-4">Your session stays remembered on this device until you log out.</p>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-shell" class="hidden relative z-10 min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-40 glass border-b border-white/10 px-4 lg:px-8 py-3">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-md shadow-indigo-500/25">
+            <i data-lucide="calendar-check-2" class="w-5 h-5 text-white"></i>
+          </div>
+          <div class="leading-tight">
+            <span class="font-extrabold text-lg tracking-tight">AttendFlow</span>
+            <div class="flex items-center gap-2 text-[11px] text-slate-400">
+              <span id="header-user-badge" class="font-mono">Guest</span>
+              <span>•</span>
+              <span id="sync-indicator" class="inline-flex items-center gap-1 text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Local Ready
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop Nav -->
+        <nav class="hidden md:flex items-center gap-1.5 p-1 rounded-2xl bg-slate-900/30 dark:bg-white/5 border border-white/10">
+          <button data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent flex items-center gap-1.5 transition">
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Dashboard
+          </button>
+          <button data-tab="daily" onclick="switchTab('daily')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent flex items-center gap-1.5 transition">
+            <i data-lucide="check-square" class="w-3.5 h-3.5"></i> Daily
+          </button>
+          <button data-tab="timetable" onclick="switchTab('timetable')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent flex items-center gap-1.5 transition">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i> Timetable
+          </button>
+          <button data-tab="calendar" onclick="switchTab('calendar')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent flex items-center gap-1.5 transition">
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> Calendar
+          </button>
+          <button data-tab="settings" onclick="switchTab('settings')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent flex items-center gap-1.5 transition">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i> Settings
+          </button>
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <button onclick="toggleTheme()" title="Toggle Theme" class="p-2 rounded-xl glass hover:border-indigo-400/50 transition">
+            <i id="theme-icon" data-lucide="sun" class="w-4 h-4"></i>
+          </button>
+          <button onclick="logoutUser()" title="Logout" class="p-2 rounded-xl glass hover:border-rose-400/50 text-rose-400 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 pb-24 md:pb-10">
+      <!-- DASHBOARD TAB -->
+      <section id="tab-dashboard" class="tab-panel space-y-6"></section>
+      <!-- DAILY TAB -->
+      <section id="tab-daily" class="tab-panel hidden space-y-6"></section>
+      <!-- TIMETABLE TAB -->
+      <section id="tab-timetable" class="tab-panel hidden space-y-6"></section>
+      <!-- CALENDAR TAB -->
+      <section id="tab-calendar" class="tab-panel hidden space-y-6"></section>
+      <!-- SETTINGS TAB -->
+      <section id="tab-settings" class="tab-panel hidden space-y-6"></section>
+    </main>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-white/10 px-2 py-2 flex justify-around">
+      <button data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-btn-mob flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1.5 rounded-xl">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dash
+      </button>
+      <button data-tab="daily" onclick="switchTab('daily')" class="nav-btn-mob flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1.5 rounded-xl">
+        <i data-lucide="check-square" class="w-4 h-4"></i> Daily
+      </button>
+      <button data-tab="timetable" onclick="switchTab('timetable')" class="nav-btn-mob flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1.5 rounded-xl">
+        <i data-lucide="table-2" class="w-4 h-4"></i> Time
+      </button>
+      <button data-tab="calendar" onclick="switchTab('calendar')" class="nav-btn-mob flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1.5 rounded-xl">
+        <i data-lucide="calendar-days" class="w-4 h-4"></i> Cal
+      </button>
+      <button data-tab="settings" onclick="switchTab('settings')" class="nav-btn-mob flex flex-col items-center gap-0.5 text-[10px] font-semibold px-3 py-1.5 rounded-xl">
+        <i data-lucide="settings" class="w-4 h-4"></i> Set
+      </button>
+    </nav>
+  </div>
+
+  <!-- Firebase + App Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, setPersistence, browserLocalPersistence,
+      onAuthStateChanged, signInWithEmailAndPassword,
+      createUserWithEmailAndPassword, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSZjBwWzGHFRZIIgaqPVdEXlUnEbcXl5o",
+      authDomain: "attendflow-college.firebaseapp.com",
+      projectId: "attendflow-college",
+      storageBucket: "attendflow-college.firebasestorage.app",
+      messagingSenderId: "295325760872",
+      appId: "1:295325760872:web:a5c905eac5a3a595926add",
+      measurementId: "G-KWV88YP3NX"
+    };
+
+    const fbApp = initializeApp(firebaseConfig);
+    const auth = getAuth(fbApp);
+    const db = getFirestore(fbApp);
+    setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+    // Expose to global app
+    window.fb = { auth, db, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, doc, getDoc, setDoc, onAuthStateChanged };
+    window.initAuthListener();
+  </script>
+
+  <script>
+    // ---------- STATE ----------
+    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const WORK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const PALETTE = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#f43f5e', '#14b8a6'];
+
+    function getTodayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function defaultState() {
+      return {
+        targetPct: 75,
+        theme: 'dark',
+        semesterStart: '2026-07-01',
+        semesterEnd: '2026-12-31',
+        subjects: [], // {id, name, code, color, baseAttended, baseConducted}
+        timetable: {}, // { Monday: [subjectId, ...], ... }
+        holidays: [], // {id, date, label, workingOverride: false}
+        // logs[dateISO] = { absent: {slotKey: true}, cancelled: {slotKey: true}, extra: [{id, subjectId, note, present: true, cancelled: false}] }
+        logs: {},
+      };
+    }
+
+    let state = defaultState();
+    let currentTab = 'dashboard';
+    let selectedDate = getTodayISO();
+    let authMode = 'login';
+    let currentUser = null;
+    let isGuest = false;
+    let syncTimer = null;
+    let pendingImportSlots = null;
+
+    function storageKey() {
+      return currentUser ? `attendflow_state_${currentUser.uid}` : 'attendflow_guest_state';
+    }
+
+    // ---------- TOAST ----------
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const color = type === 'success' ? 'border-emerald-500/50 text-emerald-300' :
+                    type === 'error' ? 'border-rose-500/50 text-rose-300' : 'border-indigo-500/50 text-indigo-200';
+      el.className = `toast-enter glass px-4 py-2.5 rounded-xl border ${color} text-xs font-semibold shadow-xl`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 2800);
+    }
+
+    function setSyncStatus(status) {
+      const el = document.getElementById('sync-indicator');
+      if (!el) return;
+      if (isGuest) {
+        el.className = 'inline-flex items-center gap-1 text-amber-400';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Guest (Local)';
+        return;
+      }
+      if (status === 'syncing') {
+        el.className = 'inline-flex items-center gap-1 text-indigo-400';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span> Syncing...';
+      } else if (status === 'synced') {
+        el.className = 'inline-flex items-center gap-1 text-emerald-400';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud Synced';
+      } else {
+        el.className = 'inline-flex items-center gap-1 text-slate-400';
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Offline';
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      if (currentUser && !isGuest && window.fb) {
+        setSyncStatus('syncing');
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => pushCloud(), 800);
+      }
+    }
+
+    async function pushCloud() {
+      if (!currentUser || isGuest || !window.fb) return;
+      try {
+        await window.fb.setDoc(window.fb.doc(window.fb.db, 'users', currentUser.uid), {
+          ...state,
+          updatedAt: new Date().toISOString()
+        });
+        setSyncStatus('synced');
+      } catch (e) {
+        setSyncStatus('offline');
+      }
+    }
+
+    async function pullCloud() {
+      if (!currentUser || isGuest || !window.fb) return;
+      setSyncStatus('syncing');
+      try {
+        const snap = await window.fb.getDoc(window.fb.doc(window.fb.db, 'users', currentUser.uid));
+        if (snap.exists()) {
+          const data = snap.data();
+          state = { ...defaultState(), ...data };
+          localStorage.setItem(storageKey(), JSON.stringify(state));
+        }
+        setSyncStatus('synced');
+      } catch (e) {
+        setSyncStatus('offline');
+      }
+    }
+
+    // ---------- AUTH ----------
+    window.switchAuthMode = function(mode) {
+      authMode = mode;
+      const loginBtn = document.getElementById('auth-tab-login');
+      const signupBtn = document.getElementById('auth-tab-signup');
+      const submitBtn = document.getElementById('auth-submit-btn');
+      document.getElementById('auth-error').classList.add('hidden');
+      if (mode === 'login') {
+        loginBtn.className = 'flex-1 py-2 text-sm font-semibold rounded-lg transition bg-indigo-600 text-white';
+        signupBtn.className = 'flex-1 py-2 text-sm font-semibold rounded-lg transition text-slate-400 hover:text-white';
+        submitBtn.innerHTML = '<span>Sign In</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
+      } else {
+        signupBtn.className = 'flex-1 py-2 text-sm font-semibold rounded-lg transition bg-indigo-600 text-white';
+        loginBtn.className = 'flex-1 py-2 text-sm font-semibold rounded-lg transition text-slate-400 hover:text-white';
+        submitBtn.innerHTML = '<span>Create Account</span><i data-lucide="user-plus" class="w-4 h-4"></i>';
+      }
+      lucide.createIcons();
+    };
+
+    window.handleAuthSubmit = async function(e) {
+      e.preventDefault();
+      const roll = document.getElementById('auth-roll').value.trim().toLowerCase().replace(/\s+/g, '');
+      const pass = document.getElementById('auth-password').value;
+      const errEl = document.getElementById('auth-error');
+      errEl.classList.add('hidden');
+      if (!roll) { errEl.textContent = 'Enter a valid roll number.'; errEl.classList.remove('hidden'); return; }
+      const email = `${roll}@attendflow.app`;
+      try {
+        if (authMode === 'login') {
+          await window.fb.signInWithEmailAndPassword(window.fb.auth, email, pass);
+          showToast('Signed in successfully!', 'success');
+        } else {
+          await window.fb.createUserWithEmailAndPassword(window.fb.auth, email, pass);
+          showToast('Account created!', 'success');
+        }
+      } catch (err) {
+        const msg = err.code === 'auth/invalid-credential' ? 'Invalid roll number or password.' :
+                    err.code === 'auth/email-already-in-use' ? 'Roll number is already registered. Please sign in.' :
+                    err.code === 'auth/weak-password' ? 'Password must be at least 6 characters.' : err.message;
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      }
+    };
+
+    window.enterGuestMode = function() {
+      isGuest = true;
+      currentUser = null;
+      const local = localStorage.getItem('attendflow_guest_state');
+      state = local ? { ...defaultState(), ...JSON.parse(local) } : defaultState();
+      showApp('Guest');
+    };
+
+    window.logoutUser = async function() {
+      if (isGuest) {
+        isGuest = false;
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('auth-screen').classList.remove('hidden');
+        return;
+      }
+      await window.fb.signOut(window.fb.auth);
+      showToast('Logged out.', 'info');
+    };
+
+    window.initAuthListener = function() {
+      window.fb.onAuthStateChanged(window.fb.auth, async (user) => {
+        if (user) {
+          isGuest = false;
+          currentUser = user;
+          const local = localStorage.getItem(storageKey());
+          if (local) state = { ...defaultState(), ...JSON.parse(local) };
+          await pullCloud();
+          const rollDisplay = user.email ? user.email.split('@')[0].toUpperCase() : 'Student';
+          showApp(rollDisplay);
+        } else if (!isGuest) {
+          document.getElementById('app-shell').classList.add('hidden');
+          document.getElementById('auth-screen').classList.remove('hidden');
+        }
+      });
+    };
+
+    function showApp(label) {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('header-user-badge').textContent = label;
+      applyTheme(state.theme || 'dark');
+      setSyncStatus(isGuest ? 'local' : 'synced');
+      switchTab(currentTab);
+      lucide.createIcons();
+    }
+
+    // ---------- THEME ----------
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      if (theme === 'dark') html.classList.add('dark');
+      else html.classList.remove('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+      lucide.createIcons();
+    }
+    window.toggleTheme = function() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(state.theme);
+      saveState();
+    };
+
+    // ---------- NAVIGATION ----------
+    window.switchTab = function(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('nav-active', b.dataset.tab === tab));
+      document.querySelectorAll('.nav-btn-mob').forEach(b => {
+        b.classList.toggle('text-indigo-400', b.dataset.tab === tab);
+        b.classList.toggle('text-slate-400', b.dataset.tab !== tab);
+      });
+      renderCurrentTab();
+      lucide.createIcons();
+    };
+
+    function renderCurrentTab() {
+      if (currentTab === 'dashboard') renderDashboard();
+      else if (currentTab === 'daily') renderDaily();
+      else if (currentTab === 'timetable') renderTimetable();
+      else if (currentTab === 'calendar') renderCalendar();
+      else if (currentTab === 'settings') renderSettings();
+      lucide.createIcons();
+    }
+
+    // ---------- DATE & HOLIDAY HELPERS ----------
+    function getHolidayInfo(dateISO) {
+      if (state.semesterStart && dateISO < state.semesterStart) return { isHoliday: true, label: 'Before Semester Start', override: false };
+      if (state.semesterEnd && dateISO > state.semesterEnd) return { isHoliday: true, label: 'After Semester End', override: false };
+      const h = state.holidays.find(x => x.date === dateISO);
+      if (h) return { isHoliday: !h.workingOverride, label: h.label, override: !!h.workingOverride, id: h.id };
+      return { isHoliday: false, label: '', override: false };
+    }
+
+    function addDaysISO(iso, delta) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    }
+
+    function getDayName(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return DAYS[new Date(y, m - 1, d).getDay()];
+    }
+
+    // ---------- ATTENDANCE ENGINE ----------
+    function computeStats() {
+      const map = {};
+      state.subjects.forEach(s => {
+        map[s.id] = {
+          subject: s,
+          attended: Number(s.baseAttended) || 0,
+          conducted: Number(s.baseConducted) || 0,
+        };
+      });
+
+      const start = state.semesterStart || getTodayISO();
+      const today = getTodayISO();
+      const end = today < (state.semesterEnd || today) ? today : (state.semesterEnd || today);
+
+      if (start <= end) {
+        let cur = start;
+        let guard = 0;
+        while (cur <= end && guard < 400) {
+          guard++;
+          const hol = getHolidayInfo(cur);
+          const dayName = getDayName(cur);
+          const log = state.logs[cur] || { absent: {}, cancelled: {}, extra: [] };
+
+          if (!hol.isHoliday) {
+            const sched = state.timetable[dayName] || [];
+            sched.forEach((subjId, idx) => {
+              if (!map[subjId]) return;
+              const key = `${idx}_${subjId}`;
+              if (log.cancelled && log.cancelled[key]) return;
+              map[subjId].conducted++;
+              if (!(log.absent && log.absent[key])) map[subjId].attended++;
+            });
+          }
+          // Extra classes count even on holidays
+          if (log.extra && log.extra.length) {
+            log.extra.forEach(ex => {
+              if (!map[ex.subjectId] || ex.cancelled) return;
+              map[ex.subjectId].conducted++;
+              if (ex.present !== false) map[ex.subjectId].attended++;
+            });
+          }
+          cur = addDaysISO(cur, 1);
+        }
+      }
+
+      let totalAtt = 0, totalCond = 0, safe = 0, risk = 0;
+      const target = Number(state.targetPct) || 75;
+      const list = Object.values(map).map(item => {
+        const pct = item.conducted === 0 ? null : (item.attended / item.conducted) * 100;
+        totalAtt += item.attended;
+        totalCond += item.conducted;
+        let bunkText = 'No classes yet';
+        let status = 'neutral';
+        if (pct !== null) {
+          if (pct >= 80) status = 'safe';
+          else if (pct >= target) status = 'warn';
+          else status = 'danger';
+          if (pct >= target) {
+            safe++;
+            const canSkip = Math.floor((item.attended / (target / 100)) - item.conducted);
+            bunkText = canSkip > 0 ? `Safe to skip ${canSkip} class${canSkip > 1 ? 'es' : ''}` : 'On the edge — attend next';
+          } else {
+            risk++;
+            const need = Math.ceil(((target / 100) * item.conducted - item.attended) / (1 - target / 100));
+            bunkText = `Attend next ${Math.max(1, need)} class${need > 1 ? 'es' : ''} to hit ${target}%`;
+          }
+        }
+        return { ...item, pct, status, bunkText };
+      });
+
+      const overallPct = totalCond === 0 ? 100 : (totalAtt / totalCond) * 100;
+      return { list, totalAtt, totalCond, overallPct, safe, risk };
+    }
+
+    // ---------- RENDER: DASHBOARD ----------
+    function renderDashboard() {
+      const stats = computeStats();
+      const target = Number(state.targetPct) || 75;
+      const ringColor = stats.overallPct >= 80 ? '#10b981' : stats.overallPct >= target ? '#f59e0b' : '#f43f5e';
+      const r = 42, circ = 2 * Math.PI * r;
+      const offset = circ - (Math.min(100, stats.overallPct) / 100) * circ;
+
+      const upcomingHolidays = state.holidays
+        .filter(h => h.date >= getTodayISO() && !h.workingOverride)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(0, 5);
+
+      const panel = document.getElementById('tab-dashboard');
+      panel.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass glass-hover rounded-2xl p-5 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Overall Attendance</p>
+              <p class="text-3xl font-extrabold font-mono mt-1" style="color:${ringColor}">${stats.overallPct.toFixed(1)}%</p>
+              <p class="text-xs text-slate-400 mt-1">Target: ${target}%</p>
+            </div>
+            <svg width="96" height="96" class="shrink-0">
+              <circle cx="48" cy="48" r="${r}" stroke="rgba(148,163,184,0.18)" stroke-width="8" fill="none" />
+              <circle class="ring-progress" cx="48" cy="48" r="${r}" stroke="${ringColor}" stroke-width="8" stroke-linecap="round"
+                fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
+            </svg>
+          </div>
+          <div class="glass glass-hover rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Classes Attended</p>
+            <p class="text-3xl font-extrabold font-mono mt-2">${stats.totalAtt} <span class="text-lg text-slate-400">/ ${stats.totalCond}</span></p>
+            <p class="text-xs text-slate-400 mt-2">Excludes cancelled & holidays</p>
+          </div>
+          <div class="glass glass-hover rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Safe Subjects</p>
+            <p class="text-3xl font-extrabold font-mono text-emerald-400 mt-2">${stats.safe}</p>
+            <p class="text-xs text-slate-400 mt-2">Meeting ${target}% target</p>
+          </div>
+          <div class="glass glass-hover rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">At-Risk Subjects</p>
+            <p class="text-3xl font-extrabold font-mono text-rose-400 mt-2">${stats.risk}</p>
+            <p class="text-xs text-slate-400 mt-2">Below ${target}% threshold</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-lg font-bold">Subject Analytics & Bunk Calculator</h2>
+              <button onclick="switchTab('timetable')" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300">+ Manage Subjects</button>
+            </div>
+            ${stats.list.length === 0 ? `
+              <div class="glass rounded-2xl p-10 text-center">
+                <i data-lucide="book-open" class="w-10 h-10 text-slate-500 mx-auto mb-3"></i>
+                <p class="font-semibold">No subjects added yet</p>
+                <p class="text-xs text-slate-400 mt-1 mb-4">Add your timetable or load a sample semester to start tracking.</p>
+                <button onclick="loadSampleTimetable()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Load Sample Timetable</button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${stats.list.map(item => {
+                  const pctStr = item.pct === null ? 'N/A' : item.pct.toFixed(1) + '%';
+                  const barW = item.pct === null ? 0 : Math.min(100, item.pct);
+                  const badgeCls = item.status === 'safe' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+                                   item.status === 'warn' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30' :
+                                   item.status === 'danger' ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' :
+                                   'bg-slate-500/15 text-slate-400 border-slate-500/30';
+                  return `
+                    <div class="glass glass-hover rounded-2xl p-4 space-y-3">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                          <span class="w-3 h-3 rounded-full shrink-0" style="background:${item.subject.color}"></span>
+                          <div>
+                            <p class="font-bold text-sm leading-tight">${item.subject.name}</p>
+                            <p class="text-[11px] font-mono text-slate-400">${item.subject.code || ''}</p>
+                          </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg text-xs font-mono font-bold border ${badgeCls}">${pctStr}</span>
+                      </div>
+                      <div class="w-full h-2 rounded-full bg-slate-800/60 overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-500" style="width:${barW}%; background:${item.subject.color}"></div>
+                      </div>
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="font-mono text-slate-400">${item.attended}/${item.conducted} attended</span>
+                        <span class="font-semibold ${item.status === 'danger' ? 'text-rose-400' : item.status === 'safe' ? 'text-emerald-400' : 'text-amber-400'}">${item.bunkText}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="space-y-4">
+            <h2 class="text-lg font-bold">Upcoming Holidays</h2>
+            <div class="glass rounded-2xl p-4 space-y-3">
+              ${upcomingHolidays.length === 0 ? `
+                <p class="text-xs text-slate-400 text-center py-6">No upcoming holidays found.<br/>Upload your Academic Calendar to auto-exclude holidays.</p>
+                <button onclick="switchTab('calendar')" class="w-full py-2 rounded-xl border border-indigo-500/40 text-indigo-300 text-xs font-semibold hover:bg-indigo-500/10">Go to Calendar</button>
+              ` : upcomingHolidays.map(h => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <div>
+                    <p class="text-xs font-bold text-amber-300">${h.label}</p>
+                    <p class="text-[11px] font-mono text-slate-400">${h.date} (${getDayName(h.date)})</p>
+                  </div>
+                  <i data-lucide="sun" class="w-4 h-4 text-amber-400"></i>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- RENDER: DAILY CHECKLIST ----------
+    function renderDaily() {
+      const dayName = getDayName(selectedDate);
+      const hol = getHolidayInfo(selectedDate);
+      const sched = state.timetable[dayName] || [];
+      const log = state.logs[selectedDate] || { absent: {}, cancelled: {}, extra: [] };
+
+      const panel = document.getElementById('tab-daily');
+      panel.innerHTML = `
+        <div class="glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button onclick="shiftDate(-1)" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+            <input type="date" value="${selectedDate}" onchange="selectedDate=this.value; renderDaily(); lucide.createIcons();"
+              class="px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-sm font-mono focus:outline-none focus:border-indigo-500" />
+            <button onclick="shiftDate(1)" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            <button onclick="selectedDate=getTodayISO(); renderDaily(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30">Today</button>
+          </div>
+          <div class="text-sm font-bold text-indigo-300">${dayName}</div>
+        </div>
+
+        ${hol.isHoliday ? `
+          <div class="rounded-2xl p-4 bg-amber-500/15 border border-amber-500/40 flex items-center gap-3 text-amber-200">
+            <i data-lucide="sparkles" class="w-5 h-5 text-amber-400 shrink-0"></i>
+            <div>
+              <p class="font-bold text-sm">Academic Holiday: ${hol.label}</p>
+              <p class="text-xs opacity-80">Regular classes on this date are automatically excluded from attendance calculations.</p>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="markDayAbsent()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 flex items-center gap-1.5">
+            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i> Mark Full Day Absent
+          </button>
+          <button onclick="markDayHoliday()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 flex items-center gap-1.5">
+            <i data-lucide="ban" class="w-3.5 h-3.5"></i> Mark Holiday (Cancel All)
+          </button>
+          <button onclick="resetDay()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Day
+          </button>
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-sm uppercase tracking-wider text-slate-400">Scheduled Classes (Pre-Checked Present)</h3>
+          ${sched.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">No classes scheduled for ${dayName}.</p>` : sched.map((subjId, idx) => {
+            const subj = state.subjects.find(s => s.id === subjId);
+            if (!subj) return '';
+            const key = `${idx}_${subjId}`;
+            const isCancelled = !!(log.cancelled && log.cancelled[key]);
+            const isAbsent = !!(log.absent && log.absent[key]);
+            return `
+              <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border transition ${isCancelled ? 'opacity-50 border-white/10 bg-slate-900/30' : isAbsent ? 'border-rose-500/35 bg-rose-500/10' : 'border-emerald-500/25 bg-emerald-500/5'}">
+                <label class="flex items-center gap-3 cursor-pointer flex-1">
+                  <input type="checkbox" ${!isAbsent && !isCancelled ? 'checked' : ''} ${isCancelled || hol.isHoliday ? 'disabled' : ''}
+                    onchange="toggleAttendance('${key}')" class="w-5 h-5 rounded accent-emerald-500 cursor-pointer" />
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:${subj.color}"></span>
+                  <div>
+                    <p class="font-bold text-sm ${isCancelled ? 'line-through' : ''}">${subj.name}</p>
+                    <p class="text-[11px] font-mono text-slate-400">${subj.code || ''} • Slot ${idx + 1} ${isCancelled ? '• Cancelled' : isAbsent ? '• Absent' : '• Present'}</p>
+                  </div>
+                </label>
+                <button onclick="toggleCancel('${key}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${isCancelled ? 'border-indigo-500/40 text-indigo-300' : 'border-white/15 text-slate-300 hover:text-amber-300'}">
+                  ${isCancelled ? 'Restore' : 'Cancel'}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h3 class="font-bold text-sm uppercase tracking-wider text-slate-400">Extra / Makeup Classes</h3>
+          <form onsubmit="addExtraClass(event)" class="flex flex-wrap gap-2">
+            <select id="extra-subj" required class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-900/60 border border-white/10 text-sm">
+              ${state.subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
+            </select>
+            <input id="extra-note" type="text" placeholder="Optional note (e.g. Lab makeup)" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-900/60 border border-white/10 text-sm" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">+ Add Extra</button>
+          </form>
+          ${(log.extra || []).map((ex, i) => {
+            const subj = state.subjects.find(s => s.id === ex.subjectId);
+            if (!subj) return '';
+            return `
+              <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-indigo-500/25 bg-indigo-500/5">
+                <label class="flex items-center gap-3 cursor-pointer flex-1">
+                  <input type="checkbox" ${ex.present !== false ? 'checked' : ''} onchange="toggleExtraPresent(${i})" class="w-4 h-4 accent-emerald-500" />
+                  <div>
+                    <p class="font-semibold text-sm">${subj.name} <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 ml-1">EXTRA</span></p>
+                    ${ex.note ? `<p class="text-xs text-slate-400">${ex.note}</p>` : ''}
+                  </div>
+                </label>
+                <button onclick="removeExtra(${i})" class="p-1.5 text-rose-400 hover:bg-rose-500/10 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function ensureLog() {
+      if (!state.logs[selectedDate]) state.logs[selectedDate] = { absent: {}, cancelled: {}, extra: [] };
+      return state.logs[selectedDate];
+    }
+    window.shiftDate = (d) => { selectedDate = addDaysISO(selectedDate, d); renderDaily(); lucide.createIcons(); };
+    window.toggleAttendance = (key) => {
+      const l = ensureLog();
+      if (l.absent[key]) delete l.absent[key]; else l.absent[key] = true;
+      saveState(); renderDaily(); lucide.createIcons();
+    };
+    window.toggleCancel = (key) => {
+      const l = ensureLog();
+      if (l.cancelled[key]) delete l.cancelled[key]; else l.cancelled[key] = true;
+      saveState(); renderDaily(); lucide.createIcons();
+    };
+    window.markDayAbsent = () => {
+      const l = ensureLog();
+      (state.timetable[getDayName(selectedDate)] || []).forEach((s, i) => { l.absent[`${i}_${s}`] = true; });
+      saveState(); renderDaily(); lucide.createIcons();
+      showToast('Marked full day absent.', 'info');
+    };
+    window.markDayHoliday = () => {
+      const l = ensureLog();
+      (state.timetable[getDayName(selectedDate)] || []).forEach((s, i) => { l.cancelled[`${i}_${s}`] = true; });
+      saveState(); renderDaily(); lucide.createIcons();
+      showToast('All classes cancelled for this day.', 'info');
+    };
+    window.resetDay = () => {
+      delete state.logs[selectedDate];
+      saveState(); renderDaily(); lucide.createIcons();
+      showToast('Day reset to default.', 'info');
+    };
+    window.addExtraClass = (e) => {
+      e.preventDefault();
+      const subjId = document.getElementById('extra-subj').value;
+      if (!subjId) return;
+      const note = document.getElementById('extra-note').value.trim();
+      ensureLog().extra.push({ id: Date.now().toString(), subjectId: subjId, note, present: true, cancelled: false });
+      saveState(); renderDaily(); lucide.createIcons();
+      showToast('Extra class added!', 'success');
+    };
+    window.toggleExtraPresent = (idx) => {
+      const ex = ensureLog().extra[idx];
+      ex.present = ex.present === false ? true : false;
+      saveState(); renderDaily(); lucide.createIcons();
+    };
+    window.removeExtra = (idx) => {
+      ensureLog().extra.splice(idx, 1);
+      saveState(); renderDaily(); lucide.createIcons();
+    };
+
+    // ---------- RENDER: TIMETABLE ----------
+    function renderTimetable() {
+      const panel = document.getElementById('tab-timetable');
+      panel.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="glass rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold">Add Subject</h3>
+              <button onclick="loadSampleTimetable()" class="text-[11px] font-semibold text-indigo-400 hover:underline">Load Sample</button>
+            </div>
+            <form onsubmit="addSubject(event)" class="space-y-3">
+              <input id="subj-name" required placeholder="Subject Name (e.g. Linear Algebra)" class="w-full px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-sm" />
+              <div class="flex gap-2">
+                <input id="subj-code" placeholder="Code (e.g. MAIR11)" class="flex-1 px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-sm font-mono" />
+                <input id="subj-color" type="color" value="${PALETTE[state.subjects.length % PALETTE.length]}" class="w-11 h-10 rounded-xl bg-transparent border border-white/10 cursor-pointer" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="subj-base-att" type="number" min="0" placeholder="Base Attended" class="px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-xs" />
+                <input id="subj-base-cond" type="number" min="0" placeholder="Base Conducted" class="px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-xs" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs">+ Add Subject</button>
+            </form>
+
+            <div class="pt-3 border-t border-white/10 space-y-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Your Subjects (${state.subjects.length})</h4>
+              ${state.subjects.map(s => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${s.color}"></span>
+                    <span class="text-xs font-semibold">${s.name}</span>
+                  </div>
+                  <button onclick="deleteSubject('${s.id}')" class="text-rose-400 hover:text-rose-300"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="lg:col-span-2 space-y-6">
+            <div class="glass rounded-2xl p-5 space-y-4">
+              <h3 class="font-bold">Weekly Schedule (Mon–Sat)</h3>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${WORK_DAYS.map(day => {
+                  const slots = state.timetable[day] || [];
+                  return `
+                    <div class="p-3 rounded-xl bg-slate-900/35 border border-white/10 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-xs uppercase tracking-wider text-indigo-300">${day}</span>
+                        <span class="text-[10px] text-slate-400">${slots.length} slots</span>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${slots.map((sid, idx) => {
+                          const s = state.subjects.find(x => x.id === sid);
+                          if (!s) return '';
+                          return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 border border-white/10">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:${s.color}"></span>${s.name}
+                            <button onclick="removeSlot('${day}', ${idx})" class="text-slate-400 hover:text-rose-400 ml-0.5">&times;</button>
+                          </span>`;
+                        }).join('')}
+                      </div>
+                      ${state.subjects.length ? `
+                        <div class="flex gap-1.5 pt-1">
+                          <select id="slot-sel-${day}" class="flex-1 px-2 py-1 rounded-lg bg-slate-900/60 border border-white/10 text-xs">
+                            ${state.subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
+                          </select>
+                          <button onclick="addSlot('${day}')" class="px-2.5 py-1 rounded-lg bg-indigo-600/30 text-indigo-200 text-xs font-bold">+</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="glass rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <h3 class="font-bold">Bulk Upload Timetable (CSV / TXT / JSON)</h3>
+                <button onclick="downloadTimetableTemplate()" class="text-xs text-indigo-400 hover:underline">Download CSV Template</button>
+              </div>
+              <p class="text-xs text-slate-400">Format: <code class="font-mono">Monday, Linear Algebra, MAIR11</code> (one class per line)</p>
+              <input type="file" accept=".csv,.txt,.json" onchange="handleTimetableFile(event)" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white" />
+              <textarea id="tt-paste" rows="3" placeholder="Paste lines here:&#10;Monday, Linear Algebra, MAIR11&#10;Monday, C++ Programming, CSIR11" class="w-full p-3 rounded-xl bg-slate-900/50 border border-white/10 text-xs font-mono"></textarea>
+              <button onclick="parseTimetableText(document.getElementById('tt-paste').value)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Preview Bulk Import</button>
+              <div id="tt-preview"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.addSubject = (e) => {
+      e.preventDefault();
+      const name = document.getElementById('subj-name').value.trim();
+      const code = document.getElementById('subj-code').value.trim();
+      const color = document.getElementById('subj-color').value;
+      const baseAttended = Number(document.getElementById('subj-base-att').value) || 0;
+      const baseConducted = Number(document.getElementById('subj-base-cond').value) || 0;
+      state.subjects.push({ id: 's_' + Date.now(), name, code, color, baseAttended, baseConducted });
+      saveState(); renderTimetable(); lucide.createIcons();
+      showToast(`Added ${name}`, 'success');
+    };
+    window.deleteSubject = (id) => {
+      state.subjects = state.subjects.filter(s => s.id !== id);
+      WORK_DAYS.forEach(d => { if (state.timetable[d]) state.timetable[d] = state.timetable[d].filter(x => x !== id); });
+      saveState(); renderTimetable(); lucide.createIcons();
+    };
+    window.addSlot = (day) => {
+      const sel = document.getElementById(`slot-sel-${day}`);
+      if (!sel) return;
+      if (!state.timetable[day]) state.timetable[day] = [];
+      state.timetable[day].push(sel.value);
+      saveState(); renderTimetable(); lucide.createIcons();
+    };
+    window.removeSlot = (day, idx) => {
+      state.timetable[day].splice(idx, 1);
+      saveState(); renderTimetable(); lucide.createIcons();
+    };
+    window.loadSampleTimetable = () => {
+      state.subjects = [
+        { id: 's_la', name: 'Linear Algebra', code: 'MAIR11', color: '#6366f1', baseAttended: 0, baseConducted: 0 },
+        { id: 's_cpp', name: 'C++ Programming', code: 'CSIR11', color: '#10b981', baseAttended: 0, baseConducted: 0 },
+        { id: 's_me', name: 'Intro to Mech Engg', code: 'MEIR11', color: '#f59e0b', baseAttended: 0, baseConducted: 0 },
+        { id: 's_ce', name: 'Intro to Civil Engg', code: 'CEIR11', color: '#ec4899', baseAttended: 0, baseConducted: 0 },
+      ];
+      state.timetable = {
+        Monday: ['s_la', 's_cpp'],
+        Tuesday: ['s_me', 's_la'],
+        Wednesday: ['s_cpp', 's_ce'],
+        Thursday: ['s_la', 's_me'],
+        Friday: ['s_ce', 's_cpp'],
+        Saturday: []
+      };
+      saveState(); renderCurrentTab(); lucide.createIcons();
+      showToast('Sample timetable loaded!', 'success');
+    };
+    window.downloadTimetableTemplate = () => {
+      downloadFile('timetable_template.csv', 'Day,Subject,Code\nMonday,Linear Algebra,MAIR11\nMonday,C++ Programming,CSIR11\nTuesday,Intro to Mech Engg,MEIR11', 'text/csv');
+    };
+    window.handleTimetableFile = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => parseTimetableText(r.result);
+      r.readAsText(f);
+    };
+    window.parseTimetableText = (txt) => {
+      const lines = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      lines.forEach(line => {
+        const parts = line.split(',').map(p => p.trim());
+        if (parts.length < 2) return;
+        const day = WORK_DAYS.find(d => d.toLowerCase() === parts[0].toLowerCase() || d.toLowerCase().startsWith(parts[0].toLowerCase().slice(0,3)));
+        if (!day) return;
+        parsed.push({ day, name: parts[1], code: parts[2] || '' });
+      });
+      pendingImportSlots = parsed;
+      const el = document.getElementById('tt-preview');
+      if (!parsed.length) { el.innerHTML = '<p class="text-xs text-rose-400">No valid rows parsed.</p>'; return; }
+      el.innerHTML = `
+        <div class="mt-3 p-3 rounded-xl bg-slate-900/50 border border-white/10 space-y-2">
+          <p class="text-xs font-bold text-emerald-400">Parsed ${parsed.length} classes</p>
+          <div class="flex gap-2">
+            <button onclick="applyTimetableImport(false)" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">Merge</button>
+            <button onclick="applyTimetableImport(true)" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Replace</button>
+          </div>
+        </div>
+      `;
+    };
+    window.applyTimetableImport = (replace) => {
+      if (!pendingImportSlots) return;
+      if (replace) state.timetable = {};
+      pendingImportSlots.forEach(p => {
+        let subj = state.subjects.find(s => s.name.toLowerCase() === p.name.toLowerCase());
+        if (!subj) {
+          subj = { id: 's_' + Math.random().toString(36).slice(2,8), name: p.name, code: p.code, color: PALETTE[state.subjects.length % PALETTE.length], baseAttended: 0, baseConducted: 0 };
+          state.subjects.push(subj);
+        }
+        if (!state.timetable[p.day]) state.timetable[p.day] = [];
+        state.timetable[p.day].push(subj.id);
+      });
+      pendingImportSlots = null;
+      saveState(); renderTimetable(); lucide.createIcons();
+      showToast('Timetable imported!', 'success');
+    };
+
+    // ---------- RENDER: CALENDAR ----------
+    function renderCalendar() {
+      const panel = document.getElementById('tab-calendar');
+      const sorted = [...state.holidays].sort((a,b) => a.date.localeCompare(b.date));
+      panel.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="glass rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold">Semester Bounds</h3>
+              <button onclick="loadSampleCalendar()" class="text-xs text-indigo-400 hover:underline">Load Sample Calendar</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Start Date</label>
+                <input type="date" value="${state.semesterStart}" onchange="state.semesterStart=this.value; saveState(); showToast('Saved start date','success');" class="w-full px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-sm font-mono" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">End Date</label>
+                <input type="date" value="${state.semesterEnd}" onchange="state.semesterEnd=this.value; saveState(); showToast('Saved end date','success');" class="w-full px-3 py-2 rounded-xl bg-slate-900/50 border border-white/10 text-sm font-mono" />
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-white/10 space-y-3">
+              <h4 class="font-bold text-sm">Upload or Paste Holidays</h4>
+              <p class="text-xs text-slate-400">Single: <code class="font-mono">2026-01-26, Republic Day</code><br/>Range: <code class="font-mono">2026-03-14 to 2026-03-16, Mid-Sem Break</code></p>
+              <input type="file" accept=".csv,.txt,.json" onchange="handleHolidayFile(event)" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white" />
+              <textarea id="hol-paste" rows="4" placeholder="2026-10-02, Gandhi Jayanti&#10;2026-11-08 to 2026-11-10, Diwali Break" class="w-full p-3 rounded-xl bg-slate-900/50 border border-white/10 text-xs font-mono"></textarea>
+              <button onclick="importHolidayText(document.getElementById('hol-paste').value)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Add Holidays</button>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <h3 class="font-bold">Holiday List (${sorted.length})</h3>
+            <div class="max-h-[420px] overflow-y-auto space-y-2 pr-1">
+              ${sorted.length === 0 ? `<p class="text-xs text-slate-400 py-8 text-center">No holidays added yet.</p>` : sorted.map(h => `
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-white/5 border border-white/10">
+                  <div>
+                    <p class="text-xs font-bold">${h.label}</p>
+                    <p class="text-[11px] font-mono text-slate-400">${h.date} • ${getDayName(h.date)}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button onclick="toggleHolidayOverride('${h.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold border ${h.workingOverride ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'border-white/15 text-slate-400'}">
+                      ${h.workingOverride ? 'Working Day' : 'Override'}
+                    </button>
+                    <button onclick="deleteHoliday('${h.id}')" class="text-rose-400 hover:text-rose-300"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleHolidayFile = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => importHolidayText(r.result);
+      r.readAsText(f);
+    };
+    window.importHolidayText = (txt) => {
+      const lines = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let added = 0;
+      lines.forEach(line => {
+        const idx = line.indexOf(',');
+        if (idx === -1) return;
+        const datePart = line.slice(0, idx).trim();
+        const label = line.slice(idx + 1).trim();
+        if (datePart.includes(' to ')) {
+          const [s, e] = datePart.split(' to ').map(x => x.trim());
+          let cur = s, g = 0;
+          while (cur <= e && g < 60) {
+            g++;
+            if (!state.holidays.some(h => h.date === cur)) {
+              state.holidays.push({ id: 'h_' + Math.random().toString(36).slice(2,8), date: cur, label, workingOverride: false });
+              added++;
+            }
+            cur = addDaysISO(cur, 1);
+          }
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+          if (!state.holidays.some(h => h.date === datePart)) {
+            state.holidays.push({ id: 'h_' + Math.random().toString(36).slice(2,8), date: datePart, label, workingOverride: false });
+            added++;
+          }
+        }
+      });
+      saveState(); renderCalendar(); lucide.createIcons();
+      showToast(`Added ${added} holiday date(s)!`, 'success');
+    };
+    window.toggleHolidayOverride = (id) => {
+      const h = state.holidays.find(x => x.id === id);
+      if (h) h.workingOverride = !h.workingOverride;
+      saveState(); renderCalendar(); lucide.createIcons();
+    };
+    window.deleteHoliday = (id) => {
+      state.holidays = state.holidays.filter(x => x.id !== id);
+      saveState(); renderCalendar(); lucide.createIcons();
+    };
+    window.loadSampleCalendar = () => {
+      importHolidayText('2026-08-15, Independence Day\n2026-10-02, Gandhi Jayanti\n2026-10-20, Dussehra\n2026-11-08 to 2026-11-10, Diwali Break\n2026-12-25, Christmas');
+    };
+
+    // ---------- RENDER: SETTINGS ----------
+    function renderSettings() {
+      const panel = document.getElementById('tab-settings');
+      panel.innerHTML = `
+        <div class="max-w-2xl space-y-5">
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <h3 class="font-bold">Attendance Target</h3>
+            <div class="flex items-center gap-4">
+              <input type="range" min="60" max="95" value="${state.targetPct}" oninput="state.targetPct=Number(this.value); document.getElementById('target-val').textContent=this.value+'%'; saveState();" class="flex-1 accent-indigo-500" />
+              <span id="target-val" class="font-mono font-bold text-lg text-indigo-400 w-14 text-right">${state.targetPct}%</span>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <h3 class="font-bold">Backup & Export</h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportJSON()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Export JSON Backup</button>
+              <button onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Export CSV Summary</button>
+              <label class="px-4 py-2 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-bold cursor-pointer">
+                Import JSON
+                <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <h3 class="font-bold">Account & Cloud Sync</h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="pushCloud().then(()=>showToast('Synced to cloud!','success'))" ${isGuest ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold disabled:opacity-40">Sync Now</button>
+              <button onclick="logoutUser()" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-bold">Logout</button>
+              <button onclick="confirmClearAll()" class="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-bold">Clear All Data</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function downloadFile(name, content, type) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = name;
+      a.click();
+    }
+    window.exportJSON = () => downloadFile(`attendflow_backup_${getTodayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
+    window.exportCSV = () => {
+      const stats = computeStats();
+      const rows = ['Subject,Code,Attended,Conducted,Percentage'];
+      stats.list.forEach(i => rows.push(`"${i.subject.name}","${i.subject.code}",${i.attended},${i.conducted},${i.pct === null ? 'N/A' : i.pct.toFixed(2)+'%'}`));
+      downloadFile(`attendflow_summary_${getTodayISO()}.csv`, rows.join('\n'), 'text/csv');
+    };
+    window.importJSON = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          state = { ...defaultState(), ...JSON.parse(r.result) };
+          saveState(); renderCurrentTab(); showToast('Backup restored!', 'success');
+        } catch { showToast('Invalid JSON file.', 'error'); }
+      };
+      r.readAsText(f);
+    };
+    window.confirmClearAll = () => {
+      if (confirm('Delete all subjects, timetable, holidays, and attendance logs?')) {
+        state = defaultState();
+        saveState(); renderCurrentTab(); showToast('All data cleared.', 'info');
+      }
+    };
+  </script>
+</body>
+</html>
